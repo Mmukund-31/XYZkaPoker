@@ -1,0 +1,21 @@
+{
+  "name": "pokerroom",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w apps/server && npm run build -w apps/web",
+    "test": "npm run test -w packages/engine -w packages/shared -w apps/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:server": "npm run dev -w apps/server",
+    "dev:web": "npm run dev -w apps/web",
+    "db:up": "docker compose up -d db",
+    "test:e2e": "npm run test:e2e -w apps/web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoomStatus {
+  LOBBY
+  ACTIVE
+  PAUSED
+  ENDING
+  ENDED
+}
+
+enum RoomRole {
+  ADMIN
+  PLAYER
+}
+
+enum MemberStatus {
+  JOINED
+  SEATED
+  LEFT
+  REMOVED
+}
+
+enum SessionStatus {
+  ACTIVE
+  ENDED
+  ENDED_UNVERIFIED
+}
+
+enum HandStatus {
+  IN_PROGRESS
+  COMPLETED
+  VOIDED
+}
+
+enum LedgerType {
+  BUY_IN
+  REBUY
+  BLIND
+  BET
+  CALL
+  RAISE
+  ALL_IN
+  POT_WIN
+  HAND_VOID_REFUND
+  CASH_OUT
+  FINAL_STACK
+}
+
+model User {
+  id         String   @id @default(cuid())
+  name       String
+  /// Lower-cased name for case-insensitive uniqueness.
+  nameLower  String   @unique
+  avatarSeed String
+  /// scrypt hash of the one-time recovery code.
+  recoveryHash String
+  createdAt  DateTime @default(now())
+
+  devices        DeviceToken[]
+  adminRooms     PokerRoom[]     @relation("RoomAdmin")
+  memberships    RoomPlayer[]
+  playerSessions PlayerSession[]
+  playerHands    PlayerHand[]
+  ledger         TransactionLedger[]
+}
+
+/// One row per browser/device. Only the SHA-256 of the bearer token is stored.
+model DeviceToken {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PokerRoom {
+  id           String     @id @default(cuid())
+  roomCode     String     @unique
+  roomName     String
+  adminId      String
+  status       RoomStatus @default(LOBBY)
+  /// Validated RoomConfig JSON (see packages/shared RoomConfigSchema).
+  configuration Json
+  passwordHash String?
+  /// AES-256-GCM encrypted runtime snapshot (contains deck and hole cards). Never sent to clients.
+  snapshot     Bytes?
+  stateVersion Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  admin   User          @relation("RoomAdmin", fields: [adminId], references: [id])
+  players RoomPlayer[]
+  session PokerSession?
+
+  @@index([status])
+}
+
+model RoomPlayer {
+  id       String       @id @default(cuid())
+  roomId   String
+  userId   String
+  role     RoomRole     @default(PLAYER)
+  seat     Int?
+  status   MemberStatus @default(JOINED)
+  joinedAt DateTime     @default(now())
+
+  room PokerRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id])
+
+  @@unique([roomId, userId])
+  @@index([userId])
+}
+
+model PokerSession {
+  id         String        @id @default(cuid())
+  roomId     String        @unique
+  status     SessionStatus @default(ACTIVE)
+  startedAt  DateTime      @default(now())
+  endedAt    DateTime?
+  totalHands Int           @default(0)
+
+  room       PokerRoom          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  players    PlayerSession[]
+  hands      PokerHand[]
+  ledger     TransactionLedger[]
+  events     GameEvent[]
+  settlement SessionSettlement?
+}
+
+model PlayerSession {
+  id           String  @id @default(cuid())
+  sessionId    String
+  userId       String
+  totalBuyIns  Int     @default(0)
+  rebuyCount   Int     @default(0)
+  currentStack Int     @default(0)
+  cashedOut    Int     @default(0)
+  finalStack   Int?
+  netResult    Int?
+
+  session PokerSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id])
+
+  @@unique([sessionId, userId])
+  @@index([userId])
+}
+
+model PokerHand {
+  id             String     @id @default(cuid())
+  sessionId      String
+  handNumber     Int
+  dealerPosition Int
+  smallBlind     Int
+  bigBlind       Int
+  communityCards String[]
+  status         HandStatus @default(IN_PROGRESS)
+  /// Public hand result (pots, winners, shown cards at showdown).
+  result         Json?
+  startedAt      DateTime   @default(now())
+  completedAt    DateTime?
+
+  session PokerSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  players PlayerHand[]
+
+  @@unique([sessionId, handNumber])
+}
+
+model PlayerHand {
+  id                    String  @id @default(cuid())
+  handId                String
+  userId                String
+  seat                  Int
+  /// AES-256-GCM encrypted hole cards.
+  encryptedPrivateCards Bytes
+  startStack            Int
+  totalContribution     Int     @default(0)
+  winnings              Int     @default(0)
+  folded                Boolean @default(false)
+  shownAtShowdown       Boolean @default(false)
+
+  hand PokerHand @relation(fields: [handId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id])
+
+  @@unique([handId, userId])
+}
+
+/// Every chip movement. `amount` is signed relative to the player's table stack.
+/// SUM(amount) per player (excluding FINAL_STACK) equals the player's current table stack.
+model TransactionLedger {
+  id              String     @id @default(cuid())
+  sessionId       String
+  userId          String
+  transactionType LedgerType
+  amount          Int
+  handNumber      Int?
+  referenceId     String?
+  createdAt       DateTime   @default(now())
+
+  session PokerSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id])
+
+  @@index([sessionId, userId])
+}
+
+/// Append-only public audit log. Never contains unrevealed hole cards.
+model GameEvent {
+  id           String   @id @default(cuid())
+  sessionId    String
+  seq          Int
+  handNumber   Int?
+  eventType    String
+  eventPayload Json
+  actionId     String?  @unique
+  actorId      String?
+  createdAt    DateTime @default(now())
+
+  session PokerSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, seq])
+  @@index([sessionId, handNumber])
+}
+
+model SessionSettlement {
+  id                 String   @id @default(cuid())
+  sessionId          String   @unique
+  totalContributions Int
+  totalFinalStacks   Int
+  accountingVerified Boolean
+  discrepancy        Int
+  /// Rows: { userId, name, totalBuyIns, finalStack, net }[]
+  rows               Json
+  transfers          Json
+  currency           Json
+  notes              String?
+  finalizedAt        DateTime @default(now())
+
+  session     PokerSession           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  corrections SettlementCorrection[]
+}
+
+/// Settlements are immutable; corrections are recorded here as an audit trail.
+model SettlementCorrection {
+  id           String   @id @default(cuid())
+  settlementId String
+  reason       String
+  delta        Json
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  settlement SessionSettlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+}

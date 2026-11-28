@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 10% 5%;
+    --foreground: 210 15% 94%;
+    --surface: 220 9% 9%;
+    --surface-2: 220 8% 13%;
+    --border: 220 8% 18%;
+    --input: 220 8% 20%;
+    --ring: 152 55% 48%;
+    --primary: 152 55% 46%;
+    --primary-foreground: 150 40% 6%;
+    --muted: 220 8% 14%;
+    --muted-foreground: 220 8% 60%;
+    --accent: 220 8% 16%;
+    --accent-foreground: 210 15% 94%;
+    --destructive: 0 70% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --win: 152 60% 52%;
+    --loss: 0 72% 62%;
+    --felt: 156 46% 19%;
+    --felt-dark: 158 52% 11%;
+    --felt-rim: 30 10% 10%;
+    --gold: 43 80% 62%;
+    --radius: 0.85rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  /* Tabular numbers for chip counts. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .felt {
+    background:
+      radial-gradient(ellipse at 50% 40%, hsl(var(--felt)) 0%, hsl(var(--felt-dark)) 78%);
+    box-shadow:
+      inset 0 0 0 1px hsl(0 0% 100% / 0.04),
+      inset 0 10px 60px hsl(0 0% 0% / 0.45),
+      0 0 0 10px hsl(var(--felt-rim)),
+      0 0 0 11px hsl(0 0% 100% / 0.05),
+      0 30px 80px -20px hsl(0 0% 0% / 0.8);
+  }
+}

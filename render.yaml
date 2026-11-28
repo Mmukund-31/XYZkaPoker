@@ -1,0 +1,26 @@
+# Render Blueprint for the PokerRoom backend (REST + Socket.IO).
+# The web app is deployed separately on Vercel (see README).
+services:
+  - type: web
+    name: pokerroom-server
+    runtime: node
+    plan: starter # free instances sleep; a sleeping server drops live games' sockets
+    region: singapore
+    buildCommand: npm ci && npm run build -w apps/server
+    # Apply pending migrations before every start (non-destructive).
+    preDeployCommand: npx prisma migrate deploy --schema apps/server/prisma/schema.prisma
+    startCommand: npm run start -w apps/server
+    healthCheckPath: /health
+    # Room actors live in memory: run exactly ONE instance.
+    numInstances: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: CARD_ENCRYPTION_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
