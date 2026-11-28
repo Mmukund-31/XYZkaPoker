@@ -4,20 +4,25 @@ services:
   - type: web
     name: pokerroom-server
     runtime: node
-    plan: starter # free instances sleep; a sleeping server drops live games' sockets
+    # Free instances sleep after ~15 min without traffic and take ~1 min to wake.
+    # Game state survives (it is persisted to Postgres), but connected players are disconnected.
+    # Switch to `starter` for always-on game nights.
+    plan: free
     region: singapore
-    buildCommand: npm ci && npm run build -w apps/server
-    # Apply pending migrations before every start (non-destructive).
-    preDeployCommand: npx prisma migrate deploy --schema apps/server/prisma/schema.prisma
+    # --include=dev: build tools (typescript, tsup, prisma CLI) are devDependencies and
+    # npm skips them when NODE_ENV=production.
+    # Migrations run during the build because pre-deploy commands need a paid plan.
+    # `migrate deploy` only applies pending migrations; it never drops data.
+    buildCommand: npm ci --include=dev && npm run build -w apps/server && npx prisma migrate deploy --schema apps/server/prisma/schema.prisma
     startCommand: npm run start -w apps/server
     healthCheckPath: /health
-    # Room actors live in memory: run exactly ONE instance.
-    numInstances: 1
     envVars:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
         value: "22"
+      # Supabase: use the SESSION POOLER string (port 5432 on *.pooler.supabase.com).
+      # The direct db.<ref>.supabase.co host is IPv6-only and unreachable from Render.
       - key: DATABASE_URL
         sync: false
       - key: CARD_ENCRYPTION_KEY
